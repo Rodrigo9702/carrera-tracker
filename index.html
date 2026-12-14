@@ -1609,7 +1609,7 @@ html[data-ascii="clean"] #asciiBg { opacity: 0; }
               <div class="stage-top-picks" id="stageTopPicks" aria-label="Materias prioritarias recomendadas"></div>
             </div>
             <div class="stage-art-caption">
-              ASCII Vivo · Ondas + Pulsos + Estelas
+              Malla ASCII · Nodos + Correlativas
             </div>
           </div>
         </div>
@@ -1877,7 +1877,7 @@ html[data-ascii="clean"] #asciiBg { opacity: 0; }
         <button class="btn btn-sm" id="btnZenResetTimer" type="button">Reiniciar</button>
       </div>
       <div class="zen-card" style="font-family:var(--mono);font-size:12px;color:#CBD5E1">
-        Ondas · Pulsos · Estelas · Halo interactivo · 16 fps
+        Malla curricular · Rutas de correlativas · Desbloqueos · 16 fps
       </div>
     </div>
   </div>
@@ -2959,34 +2959,41 @@ function renderSched() {
 function nextOptId() { return state.schedOptions.reduce((m, o) => Math.max(m, +o.id || 0), 0) + 1; }
 
 /* ==========================================================================
-   FONDO ASCII ANIMADO (Ondas + Pulsos + Estelas + Halo del mouse)
-   Basado en mercantil-dashboard/fondo-ascii.md:
-   - Un solo tono de marca en 5 niveles de opacidad ([.07, .13, .21, .32, .48])
-   - 16 fps (60ms/cuadro), tabla fsin(4096), DPR <= 2, pausa en pestaña oculta
-   - Máscara de textos (cubrir) + respeta prefers-reduced-motion
-   - Blit 1:1 hacia #stageAsciiCanvas en el banner sin duplicar cálculo
+   FONDO ASCII DE MALLA CURRICULAR (Carrera Tracker · Ingeniería en Informática)
+   Arquitectura eficiente inspirada en fondo-ascii.md (16 fps, 5 alfas, LUT,
+   máscara cubrir, prefers-reduced-motion, visibilitychange), pero con visual
+   100% propia de Carrera Tracker:
+   - Capa 1 (Retícula): malla ortogonal de nodos curriculares (· + ◇) con flujo
+     suave izquierda → derecha (avance de 1° a 5° año)
+   - Capa 2 (Rutas de correlativas): señales que viajan por aristas ortogonales
+     (─ │ ┌ ┐ └ ┘ →) saltando entre nodos de la malla
+   - Capa 3 (Desbloqueos): pulsos geométricos en diamante desde un nodo que
+     iluminan vecinos y muestran códigos reales de materias del plan (3643, etc.)
+   - Capa 4 (Halo del cursor): ilumina los nodos y aristas cercanos al puntero
    ========================================================================== */
-function fondoAscii(cv, opciones = {}) {
+function fondoAsciiCarrera(cv, opciones = {}) {
   const o = Object.assign({
     cubrir: '',
     oscuro: () => document.documentElement.getAttribute('data-theme') !== 'light',
     colorClaro: '22,104,227',
     colorOscuro: '96,165,250',
-    alfas: [.07, .13, .21, .32, .48],
+    alfas: [.12, .22, .36, .54, .76],
     fuente: '13px "JetBrains Mono", ui-monospace, monospace',
     altoCelda: 18,
     msPorCuadro: 60,
+    codigos: ['3621','3635','3640','3643','3644','3648','3650','3651','3671','0903'],
     onFrame: null,
   }, opciones);
 
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const cx = cv.getContext('2d');
-  const RAMP = ' .·:-=+*#%@', DIG = '0123456789', CHH = o.altoCelda, ALPHA = o.alfas, LV = ALPHA.length;
+  const CHH = o.altoCelda, ALPHA = o.alfas, LV = ALPHA.length;
+  const GX = 10, GY = 4; // paso de la retícula de nodos curriculares (columnas x filas)
   const TAU = Math.PI * 2, LUT = new Float32Array(4096);
   for (let i = 0; i < 4096; i++) LUT[i] = Math.sin(i / 4096 * TAU);
   const fsin = a => LUT[((a / TAU * 4096) | 0) & 4095];
 
-  let cols = 0, rows = 0, cw = 8, buf = [], mask = null, colShift = null, dpr = 1;
+  let cols = 0, rows = 0, cw = 8, buf = [], mask = null, dpr = 1;
   const sizeAscii = () => {
     dpr = Math.min(2, devicePixelRatio || 1);
     cv.width = Math.max(1, Math.floor(innerWidth * dpr));
@@ -2999,16 +3006,47 @@ function fondoAscii(cv, opciones = {}) {
     rows = Math.ceil(innerHeight / CHH) + 1;
     buf = Array.from({ length: LV }, () => new Array(cols).fill(' '));
     mask = new Uint8Array(cols * rows);
-    colShift = new Float32Array(cols);
   };
 
-  const pulses = [], streams = [];
   const rnd = (a, b) => a + Math.random() * (b - a);
-  const hash = (a, b, c) => {
-    let h = (a * 374761393 + b * 668265263 + c * 2246822519) | 0;
-    h = Math.imul(h ^ (h >>> 13), 1274126177);
-    return (h ^ (h >>> 16)) >>> 0;
+  const pick = arr => arr[(Math.random() * arr.length) | 0];
+  const snapX = c => Math.max(0, Math.round(c / GX) * GX);
+  const snapY = r => Math.max(0, Math.round(r / GY) * GY);
+
+  // Capa 2: Rutas de correlativas (trazadores ortogonales nodo -> nodo en la retícula)
+  const paths = [];
+  const spawnPath = () => {
+    const startR = snapY(Math.floor(rnd(1, Math.max(2, rows - 1))));
+    const startC = -GX;
+    const pts = [];
+    let c = startC, r = startR;
+    // Avanza siempre hacia la derecha (1° -> 5° año) con 1 o 2 quiebres verticales
+    const maxSteps = Math.ceil((cols + GX * 2) / GX) + 3;
+    for (let step = 0; step < maxSteps && c <= cols + GX; step++) {
+      const nextC = c + GX * (Math.random() < 0.55 ? 1 : 2);
+      for (let x = c; x < nextC; x++) pts.push({ c: x, r, ch: '─' });
+      c = nextC;
+      if (Math.random() < 0.42 && rows > GY * 2) {
+        const dir = (r <= GY) ? 1 : (r >= rows - GY - 1) ? -1 : (Math.random() < 0.5 ? 1 : -1);
+        const nextR = Math.max(0, Math.min(rows - 1, r + dir * GY));
+        if (nextR !== r) {
+          pts.push({ c, r, ch: dir > 0 ? '┐' : '┘' });
+          for (let y = r + dir; y !== nextR; y += dir) pts.push({ c, r: y, ch: '│' });
+          pts.push({ c, r: nextR, ch: dir > 0 ? '└' : '┌' });
+          r = nextR;
+        } else {
+          pts.push({ c, r, ch: '┼' });
+        }
+      } else {
+        pts.push({ c, r, ch: '┼' });
+      }
+    }
+    return { pts, head: 0, speed: rnd(12, 22), len: Math.floor(rnd(18, 34)) };
   };
+
+  // Capa 3: Pulsos de desbloqueo de materia (diamante ortogonal + código real del plan)
+  const unlocks = [];
+  let nextUnlock = 0, seeded = false;
 
   let ptr = null;
   if (matchMedia('(hover:hover) and (pointer:fine)').matches) {
@@ -3016,25 +3054,48 @@ function fondoAscii(cv, opciones = {}) {
     document.documentElement.addEventListener('pointerleave', () => { ptr = null; });
   }
 
-  let nextPulse = 0;
   const SEG = /\S(?:[^]*?\S)?(?=\s{6,}|\s*$)/g;
 
   const drawAscii = t => {
     if (!cols || !rows) return;
-    if (!reduce) {
-      if (t > nextPulse) { pulses.push({ x: rnd(0, cols), y: rnd(0, rows), t0: t }); nextPulse = t + rnd(1, 2.2); }
-      while (pulses.length && t - pulses[0].t0 > 3.2) pulses.shift();
-      while (streams.length < Math.max(3, Math.round(rows / 8))) {
-        streams.push({ r: Math.floor(rnd(0, rows)), x: rnd(-40, 0), v: rnd(10, 26), len: rnd(14, 34) });
+    const targetPaths = Math.max(6, Math.round(rows / 4.5));
+    if (!seeded && cols > GX && rows > GY) {
+      seeded = true;
+      for (let i = 0; i < targetPaths; i++) {
+        const p = spawnPath();
+        p.head = Math.floor(rnd(0.15, 0.92) * p.pts.length);
+        paths.push(p);
       }
-      for (let i = streams.length - 1; i >= 0; i--) {
-        const s = streams[i];
-        s.x += s.v * .06;
-        if (s.x - s.len > cols) streams.splice(i, 1);
+      for (let i = 0; i < 3; i++) {
+        const ux = snapX(rnd(cols * 0.25, Math.max(cols * 0.26, cols - GX)));
+        const uy = snapY(rnd(GY, Math.max(GY + 1, rows - GY)));
+        unlocks.push({ x: ux, y: uy, t0: t - rnd(0.2, 1.4), code: pick(o.codigos) });
+      }
+      nextUnlock = t + rnd(0.9, 1.8);
+    }
+    if (!reduce) {
+      if (t > nextUnlock) {
+        const ux = snapX(rnd(GX, Math.max(GX + 1, cols - GX)));
+        const uy = snapY(rnd(GY, Math.max(GY + 1, rows - GY)));
+        unlocks.push({ x: ux, y: uy, t0: t, code: pick(o.codigos) });
+        nextUnlock = t + rnd(1.5, 2.9);
+      }
+      while (unlocks.length && t - unlocks[0].t0 > 3.4) unlocks.shift();
+      while (paths.length < targetPaths) paths.push(spawnPath());
+      for (let i = paths.length - 1; i >= 0; i--) {
+        paths[i].head += paths[i].speed * .06;
+        if (paths[i].head - paths[i].len > paths[i].pts.length) paths.splice(i, 1);
+      }
+    } else if (!paths.length) {
+      // Cuadro estático limpio para prefers-reduced-motion
+      for (let i = 0; i < Math.min(4, targetPaths); i++) {
+        const p = spawnPath();
+        p.head = Math.floor(p.pts.length * (0.35 + i * 0.16));
+        paths.push(p);
       }
     }
 
-    // Celdas debajo de un texto: ni se calculan ni se dibujan
+    // Máscara de textos sueltos (cubrir): ni se calculan ni se dibujan
     mask.fill(0);
     if (o.cubrir) {
       for (const el of document.querySelectorAll(o.cubrir)) {
@@ -3042,16 +3103,57 @@ function fondoAscii(cv, opciones = {}) {
         if (r.bottom < 0 || r.top > innerHeight || !r.width || !r.height) continue;
         const c0 = Math.max(0, Math.ceil(r.left / cw));
         const c1 = Math.min(cols - 1, Math.floor(r.right / cw) - 1);
-        const r0 = Math.max(0, Math.ceil((r.top + scrollY % CHH) / CHH));
-        const r1 = Math.min(rows - 1, Math.floor((r.bottom + scrollY % CHH) / CHH) - 1);
+        const r0 = Math.max(0, Math.ceil(r.top / CHH));
+        const r1 = Math.min(rows - 1, Math.floor(r.bottom / CHH) - 1);
         for (let rr = r0; rr <= r1; rr++) mask.fill(1, rr * cols + c0, rr * cols + c1 + 1);
       }
     }
 
-    const oy = scrollY % CHH, row0 = Math.floor(scrollY / CHH), tick = Math.floor(t * 3);
-    for (let c = 0; c < cols; c++) colShift[c] = 2 * fsin(c * .07 - t * .28 + 1.5708);
-    const P = pulses.map(p => { const age = t - p.t0; return { x: p.x, y: p.y, r: age * 16, a: .75 * (1 - age / 3.2) }; });
-    const ccx = cols * .78, ccy = rows * .12;
+    // Mapa por celda de carácter especial + intensidad de trazadores/códigos (solo celdas activas)
+    const activeChar = new Map();
+    const activeBoost = new Map();
+    const putCell = (c, r, ch, v) => {
+      if (c < 0 || c >= cols || r < 0 || r >= rows) return;
+      const idx = r * cols + c;
+      if (mask[idx]) return;
+      const prev = activeBoost.get(idx) || 0;
+      if (v >= prev) {
+        activeBoost.set(idx, v);
+        if (ch) activeChar.set(idx, ch);
+      }
+    };
+
+    // Dibujar trazadores de correlativas sobre el mapa activo
+    for (let i = 0; i < paths.length; i++) {
+      const p = paths[i];
+      const h = Math.floor(p.head);
+      const from = Math.max(0, h - p.len);
+      const to = Math.min(p.pts.length - 1, h);
+      for (let k = from; k <= to; k++) {
+        const pt = p.pts[k];
+        const age = (h - k) / p.len;
+        const v = (1 - age) * 0.92;
+        const ch = (k === to && pt.ch === '─') ? '▸' : pt.ch;
+        putCell(pt.c, pt.r, ch, v);
+      }
+    }
+
+    // Etiquetas de códigos de materias en el centro de los pulsos de desbloqueo
+    const U = unlocks.map(u => {
+      const age = t - u.t0;
+      return { x: u.x, y: u.y, r: age * 14, a: .82 * (1 - age / 3.4), age, code: u.code };
+    });
+    for (let i = 0; i < U.length; i++) {
+      const u = U[i];
+      if (u.age < 2.2) {
+        const fade = u.age < 0.25 ? u.age / 0.25 : Math.max(0, 1 - (u.age - 0.25) / 1.95);
+        const label = `[${u.code}]`;
+        const cStart = u.x - Math.floor(label.length / 2);
+        for (let k = 0; k < label.length; k++) {
+          putCell(cStart + k, u.y, label[k], 0.35 + fade * 0.65);
+        }
+      }
+    }
 
     cx.clearRect(0, 0, innerWidth, innerHeight);
     const rgb = o.oscuro() ? o.colorOscuro : o.colorClaro;
@@ -3059,30 +3161,72 @@ function fondoAscii(cv, opciones = {}) {
 
     for (let r = 0; r < rows; r++) {
       for (let b = 0; b < LV; b++) buf[b].fill(' ');
-      const y = r + row0, rowShift = 2.4 * fsin(y * .09 + t * .35), mrow = r * cols;
-      const st = streams.filter(s => s.r === r);
-      const dyp = ptr ? ((r - ptr.y) * 2.2) ** 2 : 0;
+      const mrow = r * cols;
+      const isRowNode = (r % GY === 0);
+      const dyp = ptr ? ((r - ptr.y) * 2.1) ** 2 : 0;
+
       for (let c = 0; c < cols; c++) {
-        if (mask[mrow + c]) continue;
-        const wx = c + rowShift, wy = y + colShift[c], dx = wx - ccx, dy = (wy - row0 - ccy) * 1.7;
-        let v = (fsin(wx * .11 + t * .5) + fsin(wy * .21 - t * .4) + fsin((wx + wy) * .06 + t * .22) + fsin(Math.sqrt(dx * dx + dy * dy) * .17 - t * 1.05)) * .125 + .5;
-        v = v * v * .95;
-        for (let i = 0; i < P.length; i++) {
-          const p = P[i], ddx = c - p.x, ddy = (r - p.y) * 2.2, d = Math.sqrt(ddx * ddx + ddy * ddy) - p.r;
-          if (d > -6 && d < 6) v += p.a * Math.exp(-d * d / 5);
+        const idx = mrow + c;
+        if (mask[idx]) continue;
+
+        const isColNode = (c % GX === 0);
+        const isNode = isRowNode && isColNode;
+        const isWireH = isRowNode && !isColNode && (c % 2 === 0);
+        const isWireV = isColNode && !isRowNode;
+
+        // Flujo base suave izquierda -> derecha (avance curricular)
+        const wave = (fsin(c * .09 - t * .55) + fsin(r * .26 + t * .28) + fsin((c * .06 - r * .12) - t * .38)) * .16 + .5;
+        let v = 0;
+        let ch = '';
+
+        if (isNode) {
+          v = 0.24 + wave * 0.42;
+          ch = wave > 0.72 ? '◈' : (wave > 0.52 ? '◇' : '+');
+        } else if (isWireH && wave > 0.44) {
+          v = 0.12 + (wave - 0.44) * 0.46;
+          ch = wave > 0.74 ? '─' : '·';
+        } else if (isWireV && wave > 0.52) {
+          v = 0.12 + (wave - 0.52) * 0.42;
+          ch = wave > 0.78 ? '│' : '⋮';
         }
-        for (let i = 0; i < st.length; i++) {
-          const k = st[i].x - c;
-          if (k >= 0 && k < st[i].len) v += .85 * (1 - k / st[i].len);
+
+        // Pulsos de desbloqueo en diamante (distancia Manhattan)
+        for (let i = 0; i < U.length; i++) {
+          const u = U[i];
+          const manhattan = Math.abs(c - u.x) + Math.abs(r - u.y) * 2.2;
+          const d = manhattan - u.r;
+          if (d > -3.5 && d < 3.5) {
+            const boost = u.a * Math.exp(-d * d / 3.2);
+            v += boost;
+            if (!ch && boost > 0.22) ch = isNode ? '◆' : (boost > 0.48 ? '·' : '.');
+          }
         }
+
+        // Halo interactivo del cursor
         if (ptr) {
           const d2 = (c - ptr.x) ** 2 + dyp;
-          if (d2 < 400) v += .5 * Math.exp(-d2 / 60);
+          if (d2 < 320) {
+            const hb = 0.52 * Math.exp(-d2 / 55);
+            v += hb;
+            if (isNode && hb > 0.16) ch = '◆';
+            else if (!ch && hb > 0.20) ch = (isRowNode ? '─' : isColNode ? '│' : '·');
+          }
         }
-        if (v < .1) continue;
+
+        // Sobrescribir con trazadores de correlativas / códigos activos
+        const ab = activeBoost.get(idx);
+        if (ab !== undefined && ab > v) {
+          v = ab;
+          ch = activeChar.get(idx) || ch;
+        } else if (activeChar.has(idx) && ab > 0.25) {
+          ch = activeChar.get(idx);
+          v = Math.max(v, ab);
+        }
+
+        if (!ch || v < 0.09) continue;
         if (v > 1) v = 1;
         const lvl = Math.min(LV - 1, (v * LV) | 0);
-        buf[lvl][c] = v > .9 ? DIG[hash(c, y, tick) % 10] : RAMP[Math.max(1, Math.round(v * (RAMP.length - 1)))];
+        buf[lvl][c] = ch;
       }
       for (let b = 0; b < LV; b++) lines[b].push(buf[b].join(''));
     }
@@ -3090,7 +3234,7 @@ function fondoAscii(cv, opciones = {}) {
     for (let b = 0; b < LV; b++) {
       cx.fillStyle = `rgba(${rgb},${ALPHA[b]})`;
       lines[b].forEach((ln, r) => {
-        for (const m of ln.matchAll(SEG)) cx.fillText(m[0], m.index * cw, r * CHH - oy);
+        for (const m of ln.matchAll(SEG)) cx.fillText(m[0], m.index * cw, r * CHH);
       });
     }
 
@@ -3120,7 +3264,6 @@ function fondoAscii(cv, opciones = {}) {
   const iniciar = () => { active = true; sizeAscii(); start(); };
 
   addEventListener('resize', () => { sizeAscii(); if (active && reduce) drawAscii(6); });
-  addEventListener('scroll', () => { if (active && reduce) drawAscii(6); }, { passive: true });
   document.addEventListener('visibilitychange', () => document.hidden ? cancelAnimationFrame(raf) : start());
   sizeAscii();
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { sizeAscii(); start(); });
@@ -3155,15 +3298,19 @@ function initFondoAscii() {
   if (_fondoAscii) return _fondoAscii;
   const cv = $("asciiBg");
   if (!cv) return null;
-  _fondoAscii = fondoAscii(cv, {
+  const codigosPlan = (typeof SEED !== "undefined" && Array.isArray(SEED))
+    ? SEED.map(s => String(s.codigo).padStart(4, "0"))
+    : ["3621", "3635", "3640", "3643", "3644", "3650", "3651", "3671", "0903"];
+  _fondoAscii = fondoAsciiCarrera(cv, {
     cubrir: ".stage-title, .stage-sub, .sec-head h2, .sec-head p",
     oscuro: () => document.documentElement.getAttribute("data-theme") !== "light",
     colorClaro: "22,104,227",
     colorOscuro: "96,165,250",
-    alfas: [.07, .13, .21, .32, .48],
+    alfas: [.12, .22, .36, .54, .76],
     fuente: '13px "JetBrains Mono", ui-monospace, monospace',
     altoCelda: 18,
     msPorCuadro: 60,
+    codigos: codigosPlan,
     onFrame: mirrorAsciiToStage
   });
   return _fondoAscii;
@@ -4005,7 +4152,7 @@ function renderZenSummary() {
   const ap = state.subjects.filter(s => s.condicion === "Aprobada");
   const conNota = ap.filter(s => s.nota > 0);
   const prom = conNota.length ? (conNota.reduce((a, b) => a + b.nota, 0) / conNota.length).toFixed(2) : "—";
-  if ($("zenSubInfo")) $("zenSubInfo").textContent = `${ap.length}/62 aprobadas · Promedio ${prom} · Vista Estudio Atardecer`;
+  if ($("zenSubInfo")) $("zenSubInfo").textContent = `${ap.length}/62 aprobadas · Promedio ${prom} · Malla Curricular en Vivo`;
 }
 
 function updateZenClock() {
