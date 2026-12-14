@@ -1619,11 +1619,12 @@ html[data-ascii="clean"] #asciiBg { opacity: 0; }
       <!-- COMPACT WORKFLOW TOOLBAR (SINGLE LINE, ZERO OVERFLOW) -->
       <div class="wf-bar">
         <div class="wf-bar-grp">
-          <div class="wf-pills" role="group" aria-label="Criterio de priorización">
-            <button class="wf-pill on" data-goal="equilibrado" type="button" title="Balance entre correlativas destrabadas, Analista y oferta 2C">Equilibrada</button>
-            <button class="wf-pill" data-goal="critico" type="button" title="Priorizar cadenas largas que bloquean graduación">Ruta crítica</button>
-            <button class="wf-pill" data-goal="intermedio" type="button" title="Camino más corto al título de Analista">Analista</button>
-            <button class="wf-pill" data-goal="oferta" type="button" title="Priorizar materias con más comisiones en la oferta actual">Oferta</button>
+          <span style="font-size:12px;color:var(--text-3);font-weight:500">Enfoque:</span>
+          <div class="wf-pills" role="group" aria-label="Criterio de priorización y enfoque">
+            <button class="wf-pill on" data-goal="equilibrado" type="button" title="Balance entre correlativas destrabadas, Analista y oferta">Equilibrado</button>
+            <button class="wf-pill" data-goal="critico" type="button" title="Resaltar y priorizar la ruta crítica hacia la graduación">Ruta crítica</button>
+            <button class="wf-pill" data-goal="intermedio" type="button" title="Filtrar y priorizar el camino al Título Intermedio de Analista">Solo Analista</button>
+            <button class="wf-pill" data-goal="oferta" type="button" title="Priorizar materias con más comisiones disponibles">Más oferta</button>
           </div>
         </div>
 
@@ -2654,6 +2655,7 @@ const WK_PX_HORA=19;
 function filteredRows(){
   const tokens=searchTokens(state.search);
   const rows=state.subjects.filter(s=>{
+    if(state.legYear && state.legYear!=="ALL" && s.anio!==state.legYear)return false;
     if(state.filter==="disp"){if(!(s.condicion!=="Aprobada"&&s.disponibilidad==="Disponible"))return false;}
     else if(state.filter==="inter"){if(!s.intermedio)return false;}
     else if(state.filter!=="todas"&&s.condicion!==state.filter)return false;
@@ -3422,9 +3424,9 @@ let _hoverCode = null;
 function scoreSubjectByGoal(s, imp, goal) {
   let base = imp ? imp.score : 0;
   const offers = ofertaDe(s.codigo).length;
-  if (goal === "critico") base = (imp.isCrit ? 140 : 0) + (imp.remDepth * 28) + (imp.remCount * 15) + (imp.directNow.length * 18);
-  else if (goal === "intermedio") base = (INTERMEDIO_CODES.has(s.codigo) ? 160 : 0) + (imp.remInterCount * 24) + (imp.directNow.length * 14) + (imp.remCount * 6);
-  else if (goal === "oferta") base = (offers > 0 ? 130 + offers * 8 : -500) + base;
+  if (goal === "critico") base = (imp.isCrit ? 220 : 0) + (imp.remDepth * 42) + (imp.remCount * 16) + (imp.directNow.length * 12);
+  else if (goal === "intermedio") base = (INTERMEDIO_CODES.has(s.codigo) ? 260 : -200) + (imp.remInterCount * 36) + (imp.directNow.length * 16) - (PLAN_META[s.codigo]?.y || 0) * 14;
+  else if (goal === "oferta") base = (offers > 0 ? 180 + offers * 18 : -500) + (imp ? imp.remCount * 4 : 0);
   else base += (offers > 0 ? 30 : -15) + (INTERMEDIO_CODES.has(s.codigo) ? 14 : 0);
   return base;
 }
@@ -3604,6 +3606,24 @@ function renderWorkflow() {
 
   if (isWavesMode) {
     columnsData = buildWavesColumns(tokens, rankMap);
+    if (activeGoal === "intermedio") {
+      columnsData = columnsData.map(col => ({
+        ...col,
+        items: col.items.filter(s => INTERMEDIO_CODES.has(s.codigo))
+      })).filter(c => c.items.length > 0);
+      columnsData.forEach(c => { c.sub = `${c.items.length} analista`; });
+    } else if (activeGoal === "critico") {
+      columnsData = columnsData.map(col => ({
+        ...col,
+        items: col.items.filter(s => fwd.criticalCodes.has(s.codigo) || s.condicion === "Cursada" || (s.disponibilidad === "Disponible" && (fwd.count.get(s.codigo) || 0) >= 5))
+      })).filter(c => c.items.length > 0);
+      columnsData.forEach(c => { c.sub = `${c.items.length} crít.`; });
+    } else if (activeGoal === "oferta") {
+      columnsData = columnsData.map(col => ({
+        ...col,
+        items: col.items.filter(s => s.condicion === "Aprobada" || s.condicion === "Cursada" || ofertaDe(s.codigo).length > 0)
+      })).filter(c => c.items.length > 0);
+    }
   } else {
     const cols = Array.from({ length: 10 }, (_, i) => ({
       label: STAGE_LABELS[i],
@@ -3613,6 +3633,7 @@ function renderWorkflow() {
 
     state.subjects.forEach(s => {
       if (!matchSubject(s, tokens)) return;
+      if (activeGoal === "intermedio" && !INTERMEDIO_CODES.has(s.codigo)) return;
       if (wfFilter === "crit" && !fwd.criticalCodes.has(s.codigo) && s.disponibilidad !== "Disponible") return;
       if (wfFilter === "inter" && !INTERMEDIO_CODES.has(s.codigo)) return;
       if (wfFilter === "staged" && !state.simSet.has(s.codigo) && !wave1.has(s.codigo)) return;
@@ -3759,7 +3780,10 @@ function renderWorkflow() {
     });
   });
 
-  nodesEl.innerHTML = nodesHtml;
+  nodesEl.innerHTML = nodesHtml || `<div style="position:absolute;left:40px;top:72px;max-width:440px;padding:18px 20px;border-radius:var(--r-xl);background:var(--glass);border:1px solid var(--border);color:var(--text-2);font-size:13px;line-height:1.5">
+    <div style="font-weight:600;color:var(--text);margin-bottom:4px">${wfFilter === "staged" ? "Todavía no armaste Mi Cuatri" : "Sin materias para este filtro"}</div>
+    <div>${wfFilter === "staged" ? "Hacé clic en <strong>+ Cursar</strong> en cualquier materia disponible o usá <strong>Auto-armar 4</strong> arriba." : "Probá limpiar el buscador o cambiar el enfoque en el panel izquierdo."}</div>
+  </div>`;
 
   // Render clean SVG Bezier Edges (explicit width/height = 1:1 pixel sync with node ports)
   svg.setAttribute("width", stageW);
@@ -4138,7 +4162,7 @@ function renderLegajo() {
   if (!tb) return;
   const rows = filteredRows();
   const fwd = forwardStats();
-  tb.innerHTML = rows.map(s => {
+  tb.innerHTML = rows.length ? rows.map(s => {
     const cnt = fwd.count.get(s.codigo) || 0;
     const st = nodeStatusKey(s);
     const badgeCls = st === "done" ? "b-done" : (st === "curs" ? "b-curs" : (st === "disp" ? "b-disp" : "b-todo"));
@@ -4151,7 +4175,7 @@ function renderLegajo() {
       <td style="font-family:var(--mono)">${s.nota ? s.nota : "—"}</td>
       <td style="font-family:var(--mono);font-size:12px;color:var(--text-2)">→ ${cnt} mat.</td>
     </tr>`;
-  }).join("");
+  }).join("") : `<tr><td colspan="6" style="text-align:center;padding:24px;color:var(--text-3)">No hay materias que coincidan con los filtros actuales.</td></tr>`;
 
   tb.querySelectorAll("[data-legcode]").forEach(tr => {
     tr.addEventListener("click", () => openGradeModal(+tr.dataset.legcode));
@@ -4339,9 +4363,10 @@ function boot() {
     setTimeout(renderAsciiBgOnce, 190);
   });
 
-  // Workflow mode pills (both sidebar & toolbar)
+  // Workflow mode pills (sidebar — always switches to workflow pane & fits canvas)
   const setWfMode = mode => {
     wfFilter = mode;
+    if (state.pane !== "workflow") go("workflow");
     document.querySelectorAll("[data-wff]").forEach(b => b.classList.toggle("on", b.dataset.wff === mode));
     renderWorkflow();
     if (window._fitWfCanvas) requestAnimationFrame(window._fitWfCanvas);
@@ -4350,12 +4375,13 @@ function boot() {
     b.addEventListener("click", () => setWfMode(b.dataset.wff));
   });
 
-  // Goal pills
+  // Goal / Focus pills (toolbar — updates ranking, map filter & re-fits canvas)
   document.querySelectorAll("[data-goal]").forEach(b => {
     b.addEventListener("click", () => {
       activeGoal = b.dataset.goal;
       document.querySelectorAll("[data-goal]").forEach(x => x.classList.toggle("on", x.dataset.goal === activeGoal));
       renderWorkflow();
+      if (window._fitWfCanvas) requestAnimationFrame(window._fitWfCanvas);
     });
   });
 
@@ -4503,9 +4529,13 @@ function boot() {
 
   // Simulador & Legajo events
   $("simPaceSelect")?.addEventListener("change", renderAvance);
-  $("legSearch")?.addEventListener("input", e => { state.filter.q = e.target.value; renderLegajo(); });
-  $("legCond")?.addEventListener("change", e => { state.filter.cond = e.target.value; renderLegajo(); });
-  $("legYear")?.addEventListener("change", e => { state.filter.year = e.target.value; renderLegajo(); });
+  $("legSearch")?.addEventListener("input", e => { state.search = e.target.value; renderLegajo(); });
+  $("legCond")?.addEventListener("change", e => {
+    const v = e.target.value;
+    state.filter = v === "ALL" ? "todas" : (v === "Disponible" ? "disp" : v);
+    renderLegajo();
+  });
+  $("legYear")?.addEventListener("change", e => { state.legYear = e.target.value; renderLegajo(); });
 
   $("btnExportCSV")?.addEventListener("click", exportCSV);
   $("btnExportJSON")?.addEventListener("click", () => {
