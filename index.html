@@ -735,14 +735,14 @@ html[data-ascii="clean"] #asciiBg { opacity: 0; }
   font-variant-numeric: tabular-nums;
 }
 
-/* SVG Bezier Connector Layer */
+/* SVG Bezier Connector Layer (explicit pixel size = 1:1 with stage coords, never aspect-distorted) */
 .wf-svg {
   position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
+  top: 0;
+  left: 0;
   pointer-events: none;
   z-index: 1;
+  overflow: visible;
 }
 .wf-edge {
   fill: none;
@@ -3631,7 +3631,9 @@ function renderWorkflow() {
       const doneCnt = c.items.filter(x => x.condicion === "Aprobada").length;
       c.sub = dispCnt > 0 ? `${dispCnt} disp.` : `${doneCnt}/${c.items.length}`;
     });
-    columnsData = cols;
+    columnsData = (wfFilter === "all" && !tokens.length)
+      ? cols
+      : cols.filter(c => c.items.length > 0);
   }
 
   // Geometry calculation with comfortable, unclipped node proportions
@@ -3759,7 +3761,9 @@ function renderWorkflow() {
 
   nodesEl.innerHTML = nodesHtml;
 
-  // Render clean SVG Bezier Edges
+  // Render clean SVG Bezier Edges (explicit width/height = 1:1 pixel sync with node ports)
+  svg.setAttribute("width", stageW);
+  svg.setAttribute("height", maxBottom);
   svg.setAttribute("viewBox", `0 0 ${stageW} ${maxBottom}`);
   let pathsHtml = "";
   posMap.forEach((toPos, toCode) => {
