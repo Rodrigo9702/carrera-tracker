@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Carrera Tracker · Ingeniería en Informática UNLaM</title>
-<meta name="description" content="Estudio de workflow curricular, priorización de correlativas y armado de horarios 2C 2026 para Ingeniería en Informática UNLaM.">
+<meta name="description" content="Estudio de workflow curricular, priorización de correlativas y armado de horarios para Ingeniería en Informática UNLaM.">
 <meta name="theme-color" content="#090C14">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -644,7 +644,7 @@ html[data-ascii="clean"] #asciiBg { opacity: 0; }
 .dot-disp { background: var(--disp-dot); }
 .dot-todo { background: var(--todo-dot); }
 
-/* ===================== WORKFLOW CANVAS VIEWPORT ===================== */
+/* ===================== WORKFLOW CANVAS VIEWPORT (INFINITE PAN & ZOOM) ===================== */
 .wf-shell {
   flex: 1;
   min-height: 0;
@@ -656,19 +656,60 @@ html[data-ascii="clean"] #asciiBg { opacity: 0; }
   flex: 1;
   min-width: 0;
   min-height: 0;
-  overflow: auto;
+  overflow: hidden;
   position: relative;
   cursor: grab;
   user-select: none;
+  touch-action: none;
   background-image: radial-gradient(var(--dot-grid) 1px, transparent 1px);
   background-size: 22px 22px;
 }
 .wf-viewport.dragging { cursor: grabbing; }
 
 .wf-stage {
-  position: relative;
-  min-height: 100%;
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+  will-change: transform;
 }
+
+/* Floating Canvas Zoom & Fit HUD */
+.wf-canvas-hud {
+  position: absolute;
+  right: 14px;
+  bottom: 14px;
+  z-index: 18;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  border-radius: var(--r-lg);
+  background: var(--glass);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-sm);
+}
+.wf-canvas-hud button {
+  height: 26px;
+  min-width: 26px;
+  padding: 0 7px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--text-2);
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color 120ms var(--ease), color 120ms var(--ease);
+}
+.wf-canvas-hud button:hover { background: var(--surface-2); color: var(--text); }
+.wf-canvas-hud .hud-sep { width: 1px; height: 14px; background: var(--border); margin: 0 2px; }
 
 /* Column Headers (clean typographic header, no heavy card box) */
 .wf-col-hdr {
@@ -1463,7 +1504,7 @@ html[data-ascii="clean"] #asciiBg { opacity: 0; }
       <button class="sb-item" role="tab" aria-selected="false" data-pane="cronograma" type="button">
         <span class="sb-item-left">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
-          <span>Horarios 2C</span>
+          <span>Horarios</span>
         </span>
         <span class="sb-badge">305</span>
       </button>
@@ -1561,7 +1602,7 @@ html[data-ascii="clean"] #asciiBg { opacity: 0; }
           <div class="stage-top-row">
             <div class="stage-headline-grp">
               <h1 class="stage-title">Flujo y Prioridades</h1>
-              <span class="stage-meta"><strong id="stDispCount">7 disponibles</strong> · 2C 2026</span>
+              <span class="stage-meta"><strong id="stDispCount">7 disponibles</strong> · <span id="stTermLabel">2C 2026</span></span>
             </div>
             <div class="stage-right-cluster">
               <button class="btn btn-sm btn-primary" id="btnAutoStage" type="button" title="Seleccionar automáticamente 4 materias óptimas sin superposición horaria">
@@ -1582,7 +1623,7 @@ html[data-ascii="clean"] #asciiBg { opacity: 0; }
             <button class="wf-pill on" data-goal="equilibrado" type="button" title="Balance entre correlativas destrabadas, Analista y oferta 2C">Equilibrada</button>
             <button class="wf-pill" data-goal="critico" type="button" title="Priorizar cadenas largas que bloquean graduación">Ruta crítica</button>
             <button class="wf-pill" data-goal="intermedio" type="button" title="Camino más corto al título de Analista">Analista</button>
-            <button class="wf-pill" data-goal="oferta" type="button" title="Priorizar materias con más comisiones en 2C 2026">Oferta 2C</button>
+            <button class="wf-pill" data-goal="oferta" type="button" title="Priorizar materias con más comisiones en la oferta actual">Oferta</button>
           </div>
         </div>
 
@@ -1611,6 +1652,15 @@ html[data-ascii="clean"] #asciiBg { opacity: 0; }
           </div>
         </div>
 
+        <!-- FLOATING CANVAS ZOOM & FIT HUD -->
+        <div class="wf-canvas-hud" role="group" aria-label="Controles del canvas">
+          <button type="button" id="btnZoomOut" title="Alejar (-)">−</button>
+          <button type="button" id="btnZoomReset" title="Zoom 100%">100%</button>
+          <button type="button" id="btnZoomIn" title="Acercar (+)">+</button>
+          <span class="hud-sep" aria-hidden="true"></span>
+          <button type="button" id="btnZoomFit" title="Encuadrar todo el grafo (0)">Ajustar</button>
+        </div>
+
         <!-- SLIDE-OVER NODE INSPECTOR (Opens when a subject is clicked) -->
         <aside class="wf-inspector" id="wfInspector" aria-label="Detalle de materia seleccionada" hidden>
           <div class="insp-head">
@@ -1625,13 +1675,13 @@ html[data-ascii="clean"] #asciiBg { opacity: 0; }
           <div class="dock-chips" id="dockChips"></div>
           <span class="dock-status ok" id="dockStatus">Sin superposición</span>
           <button class="btn btn-sm" id="btnClearStaged" type="button">Vaciar</button>
-          <button class="btn btn-sm btn-primary" id="btnSendToSched" type="button">Ver combinaciones en Horarios 2C →</button>
+          <button class="btn btn-sm btn-primary" id="btnSendToSched" type="button">Ver combinaciones en Horarios →</button>
         </div>
       </div>
     </section>
 
-    <!-- ==================== PANE 2: HORARIOS 2C 2026 ==================== -->
-    <section class="pane" id="pane-cronograma" aria-label="Armador de horarios 2C 2026" hidden>
+    <!-- ==================== PANE 2: HORARIOS (CUALQUIER CUATRIMESTRE) ==================== -->
+    <section class="pane" id="pane-cronograma" aria-label="Armador de horarios" hidden>
       <div class="page-scroll">
         <div class="page-wrap">
           <div class="sched-layout">
@@ -1650,11 +1700,19 @@ html[data-ascii="clean"] #asciiBg { opacity: 0; }
                 <button type="button" class="btn btn-primary" id="btnAutoSched">Combinar</button>
               </div>
               <div class="subj-pick-list" id="schedSubjectPicker"></div>
-              <div style="border-top:1px solid var(--border);margin-top:12px;padding-top:10px;display:flex;flex-direction:column;gap:6px">
-                <div style="display:flex;justify-content:space-between;font-family:var(--mono);font-size:12px;color:var(--text-2)">
-                  <span id="ofertaLbl">Oferta 2C 2026</span>
-                  <span id="ofertaCnt">61 mat.</span>
+              <div style="border-top:1px solid var(--border);margin-top:12px;padding-top:10px;display:flex;flex-direction:column;gap:8px">
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+                  <select id="termSelect" class="ctrl-select" aria-label="Cuatrimestre de la oferta" style="height:28px;font-size:12px;flex:1">
+                    <option value="1C 2026">1C 2026</option>
+                    <option value="2C 2026">2C 2026</option>
+                    <option value="3C 2026 (Verano)">3C 2026 (Verano)</option>
+                    <option value="1C 2027">1C 2027</option>
+                    <option value="2C 2027">2C 2027</option>
+                    <option value="3C 2027 (Verano)">3C 2027 (Verano)</option>
+                  </select>
+                  <span id="ofertaCnt" style="font-family:var(--mono);font-size:11.5px;color:var(--text-3);white-space:nowrap">61 mat.</span>
                 </div>
+                <span id="ofertaLbl" hidden>Oferta 2C 2026</span>
                 <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">
                   <button type="button" class="btn btn-sm" id="btnImportPDF">PDF Oferta</button>
                   <button type="button" class="btn btn-sm btn-ghost" id="btnPdfCfg">Endpoint</button>
@@ -1718,7 +1776,7 @@ html[data-ascii="clean"] #asciiBg { opacity: 0; }
               <div class="kpi-sub" id="sPromSub">Sobre 26 finales aprobados</div>
             </div>
             <div class="kpi-card">
-              <div class="kpi-lbl">Disponibles Hoy (2C)</div>
+              <div class="kpi-lbl">Disponibles Hoy</div>
               <div class="kpi-val" id="sDisp">9</div>
               <div class="kpi-sub" id="sPend">35 pendientes en total</div>
             </div>
@@ -2723,12 +2781,22 @@ function useAutoOption(ri) {
 }
 
 function renderOfertaBar() {
-  const lbl = $("ofertaLbl"), cnt = $("ofertaCnt");
+  const lbl = $("ofertaLbl"), cnt = $("ofertaCnt"), stTerm = $("stTermLabel"), sel = $("termSelect");
   if (lbl) lbl.textContent = "Oferta " + state.ofertaNombre;
+  if (stTerm) stTerm.textContent = state.ofertaNombre;
+  if (sel) {
+    if (![...sel.options].some(o => o.value === state.ofertaNombre)) {
+      const opt = document.createElement("option");
+      opt.value = state.ofertaNombre;
+      opt.textContent = state.ofertaNombre;
+      sel.appendChild(opt);
+    }
+    sel.value = state.ofertaNombre;
+  }
   if (cnt) {
     const rows = state.oferta || [];
     const coms = rows.reduce((a, r) => a + (r[1] ? r[1].length : 0), 0);
-    cnt.textContent = rows.length + " materias · " + coms + " comisiones";
+    cnt.textContent = rows.length + " mat. · " + coms + " com.";
   }
   const cfg = $("btnPdfCfg");
   if (cfg) cfg.classList.toggle("btn-on", !!getPdfEndpoint());
@@ -3821,10 +3889,10 @@ function renderCuatrimestreDock() {
   const combos = generateCombinations(stagedCodes, "any", DAY_ORDER, 60);
   if (combos.results.length > 0) {
     statusEl.className = "dock-status ok";
-    statusEl.textContent = `✓ Sin superposición · ${combos.results.length} comb. 2C · Destraba +${wave1.size} en Ola 1`;
+    statusEl.textContent = `✓ Sin superposición · ${combos.results.length} comb. · Destraba +${wave1.size} en Ola 1`;
   } else {
     statusEl.className = "dock-status warn";
-    statusEl.textContent = `Superposición horaria en 2C · Destraba +${wave1.size} en Ola 1`;
+    statusEl.textContent = `Superposición horaria · Destraba +${wave1.size} en Ola 1`;
   }
 }
 
@@ -3899,7 +3967,7 @@ function renderInspector() {
 
     <div class="insp-sec">
       <div class="insp-sec-hdr">
-        <span>Oferta Comisiones 2C 2026</span>
+        <span>Oferta de comisiones (${esc(state.ofertaNombre)})</span>
         <span>${offers.length}</span>
       </div>
       <div class="dep-list">
@@ -3908,7 +3976,7 @@ function renderInspector() {
             <span style="font-family:var(--mono);font-size:12px">Com. ${com} · ${dias || "Virtual"}</span>
             <span style="font-family:var(--mono);font-size:12px;color:var(--text-2)">${hi}:00–${hf}:00</span>
           </div>
-        `).join("") : `<div style="font-size:12px;color:var(--text-3)">Sin oferta cargada en 2C 2026.</div>`}
+        `).join("") : `<div style="font-size:12px;color:var(--text-3)">Sin oferta cargada para ${esc(state.ofertaNombre)}.</div>`}
       </div>
     </div>
   `;
@@ -4272,6 +4340,7 @@ function boot() {
     wfFilter = mode;
     document.querySelectorAll("[data-wff]").forEach(b => b.classList.toggle("on", b.dataset.wff === mode));
     renderWorkflow();
+    if (window._fitWfCanvas) requestAnimationFrame(window._fitWfCanvas);
   };
   document.querySelectorAll("[data-wff]").forEach(b => {
     b.addEventListener("click", () => setWfMode(b.dataset.wff));
@@ -4291,10 +4360,51 @@ function boot() {
     renderWorkflow();
   });
 
-  $("btnFitActive")?.addEventListener("click", () => {
+  // Interactive Canvas Camera (pan + wheel zoom to cursor + fit view)
+  const wfCam = { x: 0, y: 0, z: 1 };
+  const applyWfCam = () => {
+    const st = $("wfStage"), vp = $("wfViewport"), zLbl = $("btnZoomReset");
+    if (st) st.style.transform = `translate3d(${wfCam.x}px, ${wfCam.y}px, 0) scale(${wfCam.z})`;
+    if (vp) {
+      const step = Math.max(10, 22 * wfCam.z);
+      vp.style.backgroundSize = `${step}px ${step}px`;
+      vp.style.backgroundPosition = `${wfCam.x}px ${wfCam.y}px`;
+    }
+    if (zLbl) zLbl.textContent = `${Math.round(wfCam.z * 100)}%`;
+  };
+  const fitWfCanvas = () => {
+    const vp = $("wfViewport"), st = $("wfStage");
+    if (!vp || !st) return;
+    const vw = vp.clientWidth, vh = vp.clientHeight;
+    const sw = parseFloat(st.style.width) || st.scrollWidth || 1200;
+    if (vw < 50 || vh < 50) return;
+    // Fit full width of active graph cleanly with comfortable margin
+    const fitZ = Math.min(1, Math.max(0.45, (vw - 24) / sw));
+    wfCam.z = Math.round(fitZ * 100) / 100;
+    wfCam.x = Math.max(8, Math.round((vw - sw * wfCam.z) * 0.5));
+    wfCam.y = 6;
+    applyWfCam();
+  };
+  const zoomWfAt = (factor, cx, cy) => {
     const vp = $("wfViewport");
-    if (vp) vp.scrollTo({ left: 0, top: 0, behavior: "smooth" });
-  });
+    if (!vp) return;
+    const r = vp.getBoundingClientRect();
+    const px = cx !== undefined ? cx - r.left : r.width * 0.5;
+    const py = cy !== undefined ? cy - r.top : r.height * 0.5;
+    const nextZ = Math.min(1.85, Math.max(0.35, wfCam.z * factor));
+    const ratio = nextZ / wfCam.z;
+    wfCam.x = px - (px - wfCam.x) * ratio;
+    wfCam.y = py - (py - wfCam.y) * ratio;
+    wfCam.z = nextZ;
+    applyWfCam();
+  };
+  window._fitWfCanvas = fitWfCanvas;
+
+  $("btnFitActive")?.addEventListener("click", fitWfCanvas);
+  $("btnZoomFit")?.addEventListener("click", fitWfCanvas);
+  $("btnZoomIn")?.addEventListener("click", () => zoomWfAt(1.18));
+  $("btnZoomOut")?.addEventListener("click", () => zoomWfAt(1 / 1.18));
+  $("btnZoomReset")?.addEventListener("click", () => { wfCam.z = 1; wfCam.x = 12; wfCam.y = 6; applyWfCam(); });
 
   $("btnCloseInspector")?.addEventListener("click", () => {
     state.selected = null;
@@ -4315,24 +4425,51 @@ function boot() {
 
   $("btnBackToWfFromSched")?.addEventListener("click", () => go("workflow"));
 
-  // Drag-to-pan on workflow canvas
+  // Drag-to-pan & wheel zoom on infinite workflow canvas
   const vp = $("wfViewport");
   if (vp) {
-    let isDown = false, sx = 0, sy = 0, sl = 0, st = 0;
-    vp.addEventListener("mousedown", e => {
-      if (e.target.closest(".wf-node, button, input")) return;
+    let isDown = false, sx = 0, sy = 0, ox = 0, oy = 0;
+    vp.addEventListener("pointerdown", e => {
+      if (e.button !== 0 || e.target.closest(".wf-node, button, input")) return;
       isDown = true; vp.classList.add("dragging");
-      sx = e.pageX; sy = e.pageY; sl = vp.scrollLeft; st = vp.scrollTop;
+      sx = e.clientX; sy = e.clientY; ox = wfCam.x; oy = wfCam.y;
+      vp.setPointerCapture?.(e.pointerId);
     });
-    window.addEventListener("mousemove", e => {
+    vp.addEventListener("pointermove", e => {
       if (!isDown) return;
-      vp.scrollLeft = sl - (e.pageX - sx);
-      vp.scrollTop = st - (e.pageY - sy);
+      wfCam.x = ox + (e.clientX - sx);
+      wfCam.y = oy + (e.clientY - sy);
+      applyWfCam();
     });
-    window.addEventListener("mouseup", () => { isDown = false; vp.classList.remove("dragging"); });
+    const endPan = () => { isDown = false; vp.classList.remove("dragging"); };
+    vp.addEventListener("pointerup", endPan);
+    vp.addEventListener("pointercancel", endPan);
+    vp.addEventListener("wheel", e => {
+      e.preventDefault();
+      if (e.ctrlKey || e.metaKey || Math.abs(e.deltaY) >= Math.abs(e.deltaX)) {
+        const factor = e.deltaY < 0 ? 1.1 : (1 / 1.1);
+        zoomWfAt(factor, e.clientX, e.clientY);
+      } else {
+        wfCam.x -= e.deltaX;
+        wfCam.y -= e.deltaY;
+        applyWfCam();
+      }
+    }, { passive: false });
+    vp.addEventListener("dblclick", e => {
+      if (e.target.closest(".wf-node, button, input")) return;
+      fitWfCanvas();
+    });
   }
 
-  // Horarios 2C events
+  // Horarios events (genérico para 1C / 2C / 3C Verano)
+  $("termSelect")?.addEventListener("change", e => {
+    state.ofertaNombre = e.target.value;
+    persistOferta();
+    renderOfertaBar();
+    renderSched();
+    renderInspector();
+    toast(`Cuatrimestre activo: ${state.ofertaNombre}`);
+  });
   $("btnAutoSched")?.addEventListener("click", runAutoScheduler);
   $("btnSyncFromFlow")?.addEventListener("click", () => {
     state.autoSelected = new Set(state.simSet);
@@ -4450,6 +4587,9 @@ function boot() {
       if (state.selected) { state.selected = null; renderWorkflow(); renderInspector(); }
       return;
     }
+    if (e.key === "+" || e.key === "=") { e.preventDefault(); $("btnZoomIn")?.click(); return; }
+    if (e.key === "-") { e.preventDefault(); $("btnZoomOut")?.click(); return; }
+    if (e.key === "0") { e.preventDefault(); $("btnZoomFit")?.click(); return; }
     if (e.key >= "1" && e.key <= "4") { e.preventDefault(); go(PANES[+e.key - 1]); return; }
     if (e.key.toLowerCase() === "b") {
       e.preventDefault();
@@ -4475,7 +4615,7 @@ function boot() {
   migrateSchedOptions();
   renderAll();
   go(loadPane());
-  setTimeout(renderAsciiBgOnce, 30);
+  setTimeout(() => { renderAsciiBgOnce(); if (window._fitWfCanvas) window._fitWfCanvas(); }, 40);
 }
 
 boot();
